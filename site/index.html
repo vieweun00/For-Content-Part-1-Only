@@ -1,0 +1,1373 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>콘텐츠1파트 · 네이버 뉴스 랭킹 AI 리라이트</title>
+<style>
+  :root {
+    --bg:#f4f6f8; --panel:#fff; --line:#e3e7ec; --line2:#eef1f4;
+    --ink:#191d23; --muted:#6b7480; --faint:#98a1ab;
+    --accent:#2f6fed; --accent-soft:#eaf1ff; --accent-line:#c9d9ff;
+    --green:#0b7a3b; --green-soft:#eefaf2; --green-line:#b8e4c7;
+    --amber:#8a5300; --amber-soft:#fff7e8; --amber-line:#f0dcb4;
+    --red:#b42318; --red-soft:#fdf0ef;
+    --added:#eaf3ff; --added-line:#7cb2ff;
+    --radius:10px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
+  html, body { height:100%; }
+  body {
+    margin:0; color:var(--ink); background:var(--bg);
+    font-family:-apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
+    font-size:14px; -webkit-font-smoothing:antialiased;
+  }
+  button, input, select { font:inherit; color:inherit; }
+  button {
+    padding:7px 13px; border-radius:8px; border:1px solid var(--line); background:#fff;
+    cursor:pointer; transition:background .12s ease, border-color .12s ease, box-shadow .12s ease;
+  }
+  button:hover { background:#f7f9fc; border-color:#d3dae2; }
+  button:active { transform:translateY(.5px); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button.primary:hover { background:#2a63d6; border-color:#2a63d6; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button.link { border:0; background:none; padding:2px 4px; color:var(--accent); }
+
+  /* ── 로그인 게이트 ─────────────────────────────────────────── */
+  .gate { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:radial-gradient(1200px 500px at 50% -10%, #e8efff, var(--bg)); padding:20px; z-index:50; }
+  .gate-card { width:100%; max-width:360px; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:26px 24px 20px; box-shadow:0 12px 40px rgba(20,30,50,.08); }
+  .gate-logo { font-size:26px; }
+  .gate-card h1 { font-size:18px; margin:8px 0 2px; }
+  .gate-sub { color:var(--muted); font-size:12px; margin:0 0 18px; }
+  .gate-card label { display:block; font-size:12px; color:var(--muted); margin-bottom:12px; }
+  .gate-card input { display:block; width:100%; margin-top:5px; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:#fbfcfe; }
+  .gate-card input:focus { outline:none; border-color:var(--accent); background:#fff; box-shadow:0 0 0 3px var(--accent-soft); }
+  .gate-err { color:var(--red); font-size:12px; margin:0 0 10px; min-height:16px; }
+  .gate-note { color:var(--faint); font-size:11px; line-height:1.5; margin:12px 0 0; }
+  .wide { width:100%; }
+
+  /* ── 상단 ─────────────────────────────────────────────────── */
+  #app { display:flex; flex-direction:column; height:100%; }
+  .top { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:9px; min-width:0; }
+  .brand .logo { font-size:17px; }
+  .brand h1 { font-size:15px; margin:0; white-space:nowrap; }
+  .build { color:var(--faint); font-size:11px; white-space:nowrap; }
+  .top-actions { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+  .mode { font-size:11px; padding:3px 8px; border-radius:20px; border:1px solid var(--line); color:var(--muted); background:#fafbfc; white-space:nowrap; }
+  .mode.local { color:var(--amber); border-color:var(--amber-line); background:var(--amber-soft); }
+  .mode.live { color:var(--green); border-color:var(--green-line); background:var(--green-soft); }
+  .who { font-size:12px; color:var(--muted); padding:0 4px; white-space:nowrap; }
+  .who b { color:var(--ink); font-weight:600; }
+  select.mini { padding:5px 8px; border:1px solid var(--line); border-radius:7px; background:#fff; font-size:12px; }
+
+  /* ── 3단 레이아웃 ─────────────────────────────────────────── */
+  .layout { flex:1 1 auto; display:grid; grid-template-columns:196px 316px minmax(0, 1fr); min-height:0; }
+  .rail, .list { overflow:auto; border-right:1px solid var(--line); background:var(--panel); }
+  .detail { overflow:auto; }
+
+  .rail-head, .list-head { position:sticky; top:0; z-index:2; background:#fbfcfd; border-bottom:1px solid var(--line); }
+  .rail-head { padding:9px 12px; font-size:11px; font-weight:600; letter-spacing:.03em; color:var(--muted); }
+
+  .brow { padding:9px 12px; border-bottom:1px solid var(--line2); cursor:pointer; }
+  .brow:hover { background:#f6f9ff; }
+  .brow.active { background:var(--accent-soft); box-shadow:inset 3px 0 0 var(--accent); }
+  .brow .d { font-size:13px; font-weight:600; }
+  .brow .m { margin-top:5px; display:flex; gap:5px; flex-wrap:wrap; align-items:center; }
+
+  .list-head { padding:9px 12px 10px; }
+  .list-title { display:flex; align-items:baseline; gap:7px; font-size:12px; font-weight:600; color:var(--muted); }
+  .list-title .count { font-weight:500; color:var(--faint); font-size:11px; }
+  .toggle { display:inline-flex; align-items:center; gap:6px; margin-top:8px; font-size:12px; color:#3d4652; cursor:pointer; user-select:none; }
+  .toggle input { accent-color:var(--accent); width:14px; height:14px; margin:0; }
+  .list-sub { margin-top:6px; font-size:11px; color:var(--faint); }
+
+  .arow { padding:9px 12px 10px; border-bottom:1px solid var(--line2); cursor:pointer; }
+  .arow:hover { background:#f6f9ff; }
+  .arow.active { background:var(--accent-soft); box-shadow:inset 3px 0 0 var(--accent); }
+  .arow .t { font-size:13px; line-height:1.42; word-break:keep-all; }
+  .arow .t .no { color:var(--faint); font-weight:600; margin-right:4px; }
+  .arow .m { margin-top:5px; display:flex; gap:5px; flex-wrap:wrap; align-items:center; }
+  .arow .copied { margin-top:6px; display:flex; flex-direction:column; gap:3px; }
+  .cwho { font-size:11px; color:var(--green); background:var(--green-soft); border:1px solid var(--green-line); border-radius:6px; padding:2px 6px; display:inline-flex; gap:5px; align-items:center; width:fit-content; }
+  .cwho .tm { color:#4b7d5f; font-variant-numeric:tabular-nums; }
+  .cwho.me { color:var(--accent); background:var(--accent-soft); border-color:var(--accent-line); }
+  .cwho.me .tm { color:#4e6ca8; }
+
+  .badge { display:inline-block; padding:1px 6px; border-radius:20px; font-size:10px; border:1px solid var(--line); color:var(--muted); background:#fff; white-space:nowrap; }
+  .badge.done { color:var(--green); border-color:var(--green-line); background:var(--green-soft); }
+  .badge.wait { color:var(--amber); border-color:var(--amber-line); background:var(--amber-soft); }
+  .badge.src { color:#28458c; border-color:#cfdcf8; background:#f2f6ff; }
+  .badge.taken { color:var(--green); border-color:var(--green-line); background:var(--green-soft); }
+
+  /* ── 상세 ────────────────────────────────────────────────── */
+  .detail-inner { padding:16px 18px 72px; max-width:1500px; }
+  .dhead { display:flex; gap:10px; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; }
+  .dtitle { display:flex; gap:6px; align-items:flex-start; min-width:0; }
+  .dtitle h2 { font-size:18px; line-height:1.4; margin:0; word-break:keep-all; }
+  .alts { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 0; }
+  .chip { font-size:12px; padding:5px 9px; border:1px dashed var(--line); border-radius:7px; background:#fff; color:#39424e; display:inline-flex; gap:6px; align-items:center; max-width:100%; }
+  .chip .ico { color:var(--faint); font-size:11px; }
+  .chip:hover .ico { color:var(--accent); }
+  .chip.alt { border-style:solid; background:#fbfcfd; }
+  .toolbar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:14px 0 12px; }
+  .toolbar .sep { width:1px; height:20px; background:var(--line); }
+  .status { font-size:12px; color:var(--muted); }
+  .status.ok { color:var(--green); font-weight:600; }
+  .status.err { color:var(--red); font-weight:600; }
+  .dl { color:var(--accent); font-size:12px; text-decoration:none; }
+  .dl:hover { text-decoration:underline; }
+
+  .taken-banner { display:flex; gap:8px; align-items:center; flex-wrap:wrap; background:var(--green-soft); border:1px solid var(--green-line); color:#14532d; border-radius:8px; padding:8px 11px; font-size:12px; margin:0 0 12px; }
+  .taken-banner.warn { background:var(--amber-soft); border-color:var(--amber-line); color:var(--amber); }
+
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; }
+  .pane { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:13px 15px 16px; }
+  .pane.original { background:#fcfcfd; }
+  .pane h3 { margin:0 0 3px; font-size:12px; font-weight:600; color:var(--muted); display:flex; justify-content:space-between; gap:8px; }
+  .pane .hint { font-size:11px; color:var(--faint); margin:0 0 12px; line-height:1.5; word-break:break-all; }
+  .pane .hint b { color:#57606c; font-weight:600; }
+  .block { margin:0 0 11px; line-height:1.72; white-space:pre-wrap; word-break:keep-all; }
+  .block .n { display:inline-block; min-width:17px; margin-right:6px; color:#b3bac3; font-size:10px; vertical-align:1px; }
+  .block.added { background:var(--added); border-left:3px solid var(--added-line); padding:7px 9px; border-radius:5px; }
+  .img { margin:0 0 12px; }
+  .img img { max-width:100%; border-radius:7px; display:block; border:1px solid var(--line2); }
+  .img figcaption { font-size:11px; color:var(--muted); margin-top:4px; line-height:1.5; }
+  .empty-box { padding:40px 20px; text-align:center; color:var(--faint); font-size:13px; line-height:1.7; }
+  .payload { margin-top:14px; }
+  .payload pre { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:13px; font-size:12px; line-height:1.65; white-space:pre-wrap; word-break:keep-all; max-height:360px; overflow:auto; margin:0; font-family:inherit; }
+
+  /* ── 통계 모달 ────────────────────────────────────────────── */
+  .modal { position:fixed; inset:0; background:rgba(17,24,39,.42); z-index:40; display:flex; align-items:flex-start; justify-content:center; padding:28px 18px; overflow:auto; }
+  .modal-card { width:100%; max-width:920px; background:var(--panel); border-radius:14px; box-shadow:0 18px 60px rgba(15,25,45,.22); overflow:hidden; }
+  .modal-head { display:flex; align-items:center; gap:9px; padding:13px 16px; border-bottom:1px solid var(--line); background:#fbfcfd; position:sticky; top:0; }
+  .modal-head h2 { font-size:15px; margin:0; flex:1 1 auto; }
+  .modal-head .x { border:0; background:none; font-size:15px; color:var(--muted); padding:4px 8px; }
+  .modal-body { padding:16px; }
+  .cards { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; margin-bottom:16px; }
+  .kpi { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fcfdff; }
+  .kpi span { display:block; font-size:11px; color:var(--muted); }
+  .kpi b { font-size:20px; font-weight:700; letter-spacing:-.02em; }
+  .kpi i { font-style:normal; font-size:11px; color:var(--faint); margin-left:2px; }
+  .panel { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:14px; }
+  .panel h3 { margin:0 0 10px; font-size:13px; }
+  .panel .sub { font-size:11px; color:var(--faint); margin:-6px 0 10px; }
+  .bar-row { display:grid; grid-template-columns:96px 1fr 82px; gap:9px; align-items:center; margin-bottom:6px; font-size:12px; }
+  .bar-row .lbl { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#39424e; }
+  .track { height:9px; background:#eef1f5; border-radius:6px; overflow:hidden; }
+  .track > i { display:block; height:100%; background:linear-gradient(90deg,#5b8df7,#2f6fed); border-radius:6px; }
+  .bar-row .val { text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; font-size:11px; }
+  .chart { display:flex; align-items:flex-end; gap:3px; height:120px; padding-top:4px; }
+  .chart .col { flex:1 1 0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; gap:3px; }
+  .chart .col .b { width:100%; background:#bfd2f7; border-radius:3px 3px 0 0; min-height:1px; }
+  .chart .col .b.has { background:#2f6fed; }
+  .chart .col .d { font-size:9px; color:var(--faint); height:11px; }
+  table.grid { width:100%; border-collapse:collapse; font-size:12px; }
+  table.grid th, table.grid td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line2); }
+  table.grid th { font-size:11px; color:var(--muted); font-weight:600; background:#fbfcfd; }
+  table.grid td.num, table.grid th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  table.grid tr:last-child td { border-bottom:0; }
+  .rate { display:flex; align-items:center; gap:7px; }
+  .rate .track { flex:1 1 auto; height:7px; }
+  .rate span { font-size:11px; color:var(--muted); min-width:34px; text-align:right; }
+  .note { font-size:11px; color:var(--faint); line-height:1.6; }
+
+  /* ── 토스트 ──────────────────────────────────────────────── */
+  .toast { position:fixed; right:16px; bottom:16px; background:#1f2937; color:#fff; font-size:12px; padding:9px 13px; border-radius:8px; opacity:0; transform:translateY(8px); transition:opacity .18s, transform .18s; pointer-events:none; max-width:340px; z-index:60; }
+  .toast.show { opacity:1; transform:none; }
+  .toast.err { background:#b42318; }
+  .toast.ok { background:#0b7a3b; }
+
+  /* ── 반응형 ──────────────────────────────────────────────── */
+  @media (max-width:1240px) {
+    .layout { grid-template-columns:168px 286px minmax(0,1fr); }
+    .compare { grid-template-columns:1fr; }
+    .cards { grid-template-columns:repeat(3, minmax(0,1fr)); }
+  }
+  @media (max-width:980px) {
+    #app { height:auto; }
+    .layout { grid-template-columns:1fr; }
+    .rail { border-right:0; border-bottom:1px solid var(--line); display:flex; overflow-x:auto; }
+    .rail-head { position:static; writing-mode:horizontal-tb; border-bottom:0; border-right:1px solid var(--line); display:flex; align-items:center; white-space:nowrap; }
+    .rail { align-items:stretch; }
+    #batchList { display:flex; }
+    .brow { border-bottom:0; border-right:1px solid var(--line2); min-width:150px; }
+    .brow.active { box-shadow:inset 0 -3px 0 var(--accent); }
+    .list { max-height:46vh; border-right:0; border-bottom:1px solid var(--line); }
+    .detail { overflow:visible; }
+    .cards { grid-template-columns:repeat(2, minmax(0,1fr)); }
+    .bar-row { grid-template-columns:78px 1fr 70px; }
+    .detail-inner { padding:14px 13px 60px; }
+    .brand h1 { font-size:14px; }
+  }
+  @media (max-width:560px) {
+    .top { padding:9px 11px; }
+    .brand .build { display:none; }
+    .top-actions { width:100%; justify-content:flex-end; }
+    .cards { grid-template-columns:1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 로그인 게이트 (Supabase 설정 시에만 뜬다) -->
+<div class="gate" id="gate" hidden>
+  <form class="gate-card" id="loginForm">
+    <div class="gate-logo">📰</div>
+    <h1>콘텐츠1파트 AI 리라이트</h1>
+    <p class="gate-sub">네이버 뉴스 랭킹 · 원문과 리라이트 비교 · 사내 전용</p>
+    <label>이메일
+      <input id="email" type="email" autocomplete="username" required placeholder="name@fastview.co.kr">
+    </label>
+    <label>비밀번호
+      <input id="password" type="password" autocomplete="current-password" required>
+    </label>
+    <p class="gate-err" id="gateErr"></p>
+    <button class="primary wide" id="loginBtn" type="submit">로그인</button>
+    <p class="gate-note">계정은 관리자가 Supabase 에서 만들어 둡니다(회원가입 없음).<br>로그인 전에는 기사도, 복사 기록도 보이지 않습니다.</p>
+  </form>
+</div>
+
+<!-- 앱 -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand">
+      <span class="logo">📰</span>
+      <h1>콘텐츠1파트 AI 리라이트</h1>
+      <span class="build" id="gen"></span>
+    </div>
+    <div class="top-actions">
+      <span class="mode" id="mode"></span>
+      <button id="statsBtn" title="월별 복사 현황">📊 월별 통계</button>
+      <button class="primary" id="copyTop" title="리라이트 본문을 서식+평문으로 클립보드에 복사">📋 본문 복사</button>
+      <span class="who" id="who"></span>
+      <select class="mini" id="userSel" hidden title="로컬 미리보기: 팀원 전환"></select>
+      <button id="logoutBtn" hidden>로그아웃</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="rail">
+      <div class="rail-head">날짜 · 시간대</div>
+      <div id="batchList"></div>
+    </aside>
+
+    <section class="list">
+      <div class="list-head">
+        <div class="list-title">기사 <span class="count" id="doneCount"></span></div>
+        <label class="toggle"><input type="checkbox" id="onlyUncopied"><span>복사 안 한 글만</span></label>
+        <div class="list-sub" id="listSub"></div>
+      </div>
+      <div id="articles"></div>
+    </section>
+
+    <main class="detail"><div class="detail-inner" id="detail"></div></main>
+  </div>
+</div>
+
+<!-- 월별 통계 -->
+<div class="modal" id="statsModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>📊 월별 이용 현황</h2>
+      <select class="mini" id="statsMonth"></select>
+      <button id="csvBtn" title="이 달의 복사 이력을 CSV 로 내려받기">⤓ CSV</button>
+      <button class="x" id="statsClose" title="닫기">✕</button>
+    </div>
+    <div class="modal-body" id="statsBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="./data.js"></script>
+<script src="./config.js"></script>
+<script>
+/* CORE:START — 순수 함수만 담는다(DOM·네트워크·localStorage 접근 없음).
+   test/site-four.test.mjs 가 이 주석 사이를 떼어내 node 에서 그대로 실행한다. */
+const Core = (function () {
+  var KST = 'Asia/Seoul';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function uuid() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+    return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  /** 배치 id + 순위 → 복사 기록 키 */
+  function copyKey(batchId, rank) { return String(batchId) + '#' + String(rank); }
+
+  /** ISO 시각을 서울 기준 조각으로 */
+  function kstParts(iso) {
+    var d = iso instanceof Date ? iso : new Date(iso);
+    if (isNaN(d.getTime())) return null;
+    var p = new Intl.DateTimeFormat('en-CA', {
+      timeZone: KST, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(d);
+    function g(t) { for (var i = 0; i < p.length; i++) if (p[i].type === t) return p[i].value; return ''; }
+    return { year: g('year'), month: g('month'), day: g('day'), hour: g('hour'), minute: g('minute') };
+  }
+  function monthOf(iso) { var p = kstParts(iso); return p ? p.year + '-' + p.month : ''; }
+  function dayOf(iso) { var p = kstParts(iso); return p ? p.year + '-' + p.month + '-' + p.day : ''; }
+  function fmtClock(iso) { var p = kstParts(iso); return p ? p.hour + ':' + p.minute : ''; }
+  function fmtShort(iso) { var p = kstParts(iso); return p ? Number(p.month) + '/' + Number(p.day) + ' ' + p.hour + ':' + p.minute : ''; }
+  function monthLabel(month) {
+    if (!month) return '';
+    var s = String(month).split('-');
+    return s[0] + '년 ' + Number(s[1]) + '월';
+  }
+  function daysInMonth(month) {
+    var s = String(month).split('-');
+    var y = Number(s[0]), m = Number(s[1]);
+    return new Date(Date.UTC(y, m, 0)).getUTCDate();
+  }
+  function pct(n, d) { return d ? Math.round((n / d) * 100) : 0; }
+
+  /** 복사 페이로드 — 서식 있는 HTML + 평문을 동시에 만든다(워드·CMS 양쪽 대응) */
+  function buildCopy(item) {
+    var rw = (item && item.rewritten) || null;
+    if (!rw) return { title: '', text: '', html: '', paragraphs: 0 };
+    var title = String(rw.title || (item.original && item.original.title) || '').trim();
+    var paras = (rw.blocks || []).filter(function (b) {
+      return b && b.type === 'text' && String(b.text || '').trim();
+    });
+    var text = (title ? title + '\n\n' : '') + paras.map(function (b) { return b.text.trim(); }).join('\n\n') + '\n';
+    var html = (title ? '<h1>' + esc(title) + '</h1>' : '') +
+      paras.map(function (b) { return '<p>' + esc(b.text.trim()) + '</p>'; }).join('');
+    return { title: title, text: text, html: html, paragraphs: paras.length };
+  }
+
+  /** copies 행 배열 → 키별 복사자 목록(오래된 순) */
+  function holdersOf(copies) {
+    var map = new Map();
+    (copies || []).forEach(function (c) {
+      if (!c) return;
+      var k = copyKey(c.batch_id, c.rank);
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(c);
+    });
+    map.forEach(function (arr) {
+      arr.sort(function (a, b) { return new Date(a.copied_at) - new Date(b.copied_at); });
+    });
+    return map;
+  }
+
+  /** '복사 안 한 글만' — 리라이트가 있고 아직 아무도 가져가지 않은 글 */
+  function filterArticles(items, holders, onlyUncopied) {
+    if (!onlyUncopied) return (items || []).slice();
+    return (items || []).filter(function (it) {
+      if (!it || !it.rewritten) return false;
+      return !holders.has(copyKey(it.__batchId, it.rank));
+    });
+  }
+
+  function eventId(e) {
+    if (!e) return '';
+    if (e.id) return String(e.id);
+    return [e.batch_id, e.rank, e.user_id || e.user_email || '', e.event, e.copied_at].join('|');
+  }
+
+  /** 이력 병합(탭 두 개·재조회가 겹쳐도 중복이 생기지 않는다) */
+  function mergeEvents() {
+    var map = new Map();
+    for (var i = 0; i < arguments.length; i++) {
+      (arguments[i] || []).forEach(function (e) { if (e && e.event) map.set(eventId(e), e); });
+    }
+    var out = Array.from(map.values());
+    out.sort(function (a, b) { return new Date(a.copied_at) - new Date(b.copied_at); });
+    return out;
+  }
+
+  /** (배치,순위,사람)별 최신 이벤트가 copy 인 사람만 현재 점유자로 본다 — 취소가 반영된다 */
+  function currentHolders(events) {
+    var latest = new Map();
+    (events || []).forEach(function (e) {
+      if (!e || !e.event) return;
+      var k = copyKey(e.batch_id, e.rank) + '|' + (e.user_id || e.user_email || e.user_name || '');
+      var prev = latest.get(k);
+      if (!prev || new Date(e.copied_at).getTime() >= new Date(prev.copied_at).getTime()) latest.set(k, e);
+    });
+    var out = new Map();
+    latest.forEach(function (e) {
+      if (e.event !== 'copy') return;
+      var k = copyKey(e.batch_id, e.rank);
+      if (!out.has(k)) out.set(k, []);
+      out.get(k).push(e);
+    });
+    out.forEach(function (arr) {
+      arr.sort(function (a, b) { return new Date(a.copied_at) - new Date(b.copied_at); });
+    });
+    return out;
+  }
+
+  /** 월별 통계 — 팀원별·일별·배치별 소화율 */
+  function aggregateStats(opts) {
+    opts = opts || {};
+    var batches = opts.batches || [];
+    var all = opts.events || [];
+    var month = opts.month || '';
+
+    var inMonth = month ? all.filter(function (e) { return monthOf(e.copied_at) === month; }) : all.slice();
+    var copies = inMonth.filter(function (e) { return e.event === 'copy'; });
+    var cancels = inMonth.filter(function (e) { return e.event === 'cancel'; });
+
+    // 팀원별
+    var byUserMap = new Map();
+    function row(e) {
+      var id = e.user_id || e.user_email || e.user_name || '알수없음';
+      var r = byUserMap.get(id);
+      if (!r) {
+        r = {
+          id: id,
+          name: e.user_name || (e.user_email ? String(e.user_email).split('@')[0] : '알 수 없음'),
+          email: e.user_email || '',
+          copies: 0, cancels: 0,
+        };
+        byUserMap.set(id, r);
+      } else if (!r.name && e.user_name) {
+        r.name = e.user_name;
+      }
+      return r;
+    }
+    copies.forEach(function (e) { row(e).copies += 1; });
+    cancels.forEach(function (e) { row(e).cancels += 1; });
+    var byUser = Array.from(byUserMap.values()).sort(function (a, b) {
+      return b.copies - a.copies || a.name.localeCompare(b.name, 'ko');
+    });
+
+    // 일별
+    var days = [];
+    if (month) {
+      var n = daysInMonth(month);
+      for (var d = 1; d <= n; d++) {
+        days.push({ day: month + '-' + pad(d), date: Number(month.split('-')[1]) + '/' + d, copies: 0, cancels: 0 });
+      }
+      var idx = new Map(days.map(function (x) { return [x.day, x]; }));
+      inMonth.forEach(function (e) {
+        var hit = idx.get(dayOf(e.copied_at));
+        if (!hit) return;
+        if (e.event === 'copy') hit.copies += 1; else hit.cancels += 1;
+      });
+    } else {
+      var grouped = new Map();
+      inMonth.forEach(function (e) {
+        var k = dayOf(e.copied_at);
+        if (!k) return;
+        if (!grouped.has(k)) grouped.set(k, { day: k, copies: 0, cancels: 0 });
+        var g = grouped.get(k);
+        if (e.event === 'copy') g.copies += 1; else g.cancels += 1;
+      });
+      days = Array.from(grouped.values()).sort(function (a, b) { return a.day.localeCompare(b.day); });
+      days.forEach(function (x) {
+        var s = x.day.split('-');
+        x.date = Number(s[1]) + '/' + Number(s[2]);
+      });
+    }
+
+    // 배치별 소화율 — 그 달의 배치, 점유는 전체 이력 기준
+    var holds = currentHolders(all);
+    var byBatch = batches
+      .filter(function (b) { return !month || String(b.date || '').slice(0, 7) === month; })
+      .map(function (b) {
+        var items = b.items || [];
+        var rewritten = items.filter(function (it) { return it && it.rewritten; }).length;
+        var copied = items.filter(function (it) {
+          return it && it.rewritten && (holds.get(copyKey(b.id, it.rank)) || []).length > 0;
+        }).length;
+        return {
+          id: b.id, date: b.date, time: b.time, source: b.source,
+          rewritten: rewritten, copied: copied, rate: rewritten ? copied / rewritten : 0,
+        };
+      })
+      .sort(function (a, b) {
+        return String(a.date + a.time).localeCompare(String(b.date + b.time));
+      });
+
+    var totalRewritten = byBatch.reduce(function (s, b) { return s + b.rewritten; }, 0);
+    var totalCopied = byBatch.reduce(function (s, b) { return s + b.copied; }, 0);
+
+    return {
+      month: month,
+      totals: {
+        copies: copies.length,
+        cancels: cancels.length,
+        net: copies.length - cancels.length,
+        users: byUser.filter(function (u) { return u.copies > 0; }).length,
+        batches: byBatch.length,
+        rewritten: totalRewritten,
+        copiedArticles: totalCopied,
+        rate: totalRewritten ? totalCopied / totalRewritten : 0,
+      },
+      byUser: byUser,
+      days: days,
+      byBatch: byBatch,
+    };
+  }
+
+  /** 배치 날짜 + 이력에서 월 목록(최신 먼저) */
+  function monthsOf(batches, events) {
+    var set = new Set();
+    (batches || []).forEach(function (b) { if (b && b.date) set.add(String(b.date).slice(0, 7)); });
+    (events || []).forEach(function (e) {
+      var m = monthOf(e.copied_at);
+      if (m) set.add(m);
+    });
+    return Array.from(set).filter(Boolean).sort().reverse();
+  }
+
+  function cell(v) {
+    var s = v == null ? '' : String(v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function toCsv(rows, columns) {
+    var head = columns.map(function (c) { return cell(c.label); }).join(',');
+    var body = (rows || []).map(function (r) {
+      return columns.map(function (c) {
+        return cell(typeof c.get === 'function' ? c.get(r) : r[c.key]);
+      }).join(',');
+    }).join('\r\n');
+    return head + '\r\n' + body + (body ? '\r\n' : '');
+  }
+  var CSV_COLUMNS = [
+    { key: 'copied_at', label: '시각(KST)', get: function (e) { return (dayOf(e.copied_at) + ' ' + fmtClock(e.copied_at)).trim(); } },
+    { key: 'event', label: '이벤트' },
+    { key: 'batch_id', label: '배치' },
+    { key: 'rank', label: '순위' },
+    { key: 'article_title', label: '기사 제목' },
+    { key: 'user_name', label: '팀원' },
+    { key: 'user_email', label: '이메일' },
+    { key: 'article_url', label: '원문 URL' },
+  ];
+
+  /** 복사 기록 한 줄 — copies 테이블/localStorage 공통 모양 */
+  function copyRow(batch, item, user, iso) {
+    return {
+      id: uuid(),
+      batch_id: batch.id,
+      rank: item.rank,
+      article_url: item.url || '',
+      article_title: (item.original && item.original.title) || '',
+      user_id: user.id,
+      user_email: user.email || '',
+      user_name: user.name || '',
+      copied_at: iso,
+    };
+  }
+  function eventRow(row, event, iso) {
+    return {
+      id: uuid(),
+      batch_id: row.batch_id,
+      rank: row.rank,
+      article_url: row.article_url || '',
+      article_title: row.article_title || '',
+      user_id: row.user_id,
+      user_email: row.user_email || '',
+      user_name: row.user_name || '',
+      event: event,
+      copied_at: iso,
+    };
+  }
+
+  return {
+    esc: esc, pad: pad, uuid: uuid, copyKey: copyKey, kstParts: kstParts,
+    monthOf: monthOf, dayOf: dayOf, fmtClock: fmtClock, fmtShort: fmtShort,
+    monthLabel: monthLabel, daysInMonth: daysInMonth, pct: pct,
+    buildCopy: buildCopy, holdersOf: holdersOf, filterArticles: filterArticles,
+    currentHolders: currentHolders, aggregateStats: aggregateStats, monthsOf: monthsOf,
+    toCsv: toCsv, CSV_COLUMNS: CSV_COLUMNS, copyRow: copyRow, eventRow: eventRow,
+    mergeEvents: mergeEvents, eventId: eventId,
+  };
+})();
+/* CORE:END */
+window.__CORE = Core;
+</script>
+<script>
+(function () {
+  'use strict';
+  var CFG = window.APP_CONFIG || {};
+  var HAS_SB = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
+  var ARCHIVE = window.ARCHIVE && Array.isArray(window.ARCHIVE.batches)
+    ? window.ARCHIVE
+    : { generatedAt: '', batches: [] };
+  var LS = { copies: 'fvc1:copies:v1', events: 'fvc1:events:v1', user: 'fvc1:user:v1' };
+  var DEMO_USERS = [
+    { id: 'demo-hyeeun', name: '박혜은', email: 'hyeeun@fastview.local' },
+    { id: 'demo-jihoon', name: '김지훈', email: 'jihoon@fastview.local' },
+    { id: 'demo-seoyeon', name: '이서연', email: 'seoyeon@fastview.local' },
+    { id: 'demo-minsoo', name: '정민수', email: 'minsoo@fastview.local' },
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  var S = {
+    mode: HAS_SB ? 'supabase' : 'local',
+    sb: null,
+    user: null,
+    copies: [],     // 현재 복사 상태(rows)
+    events: [],     // 복사/취소 이력
+    batchId: null,
+    rank: null,
+    onlyUncopied: false,
+    statsMonth: '',
+    statsOpen: false,
+    channel: null,
+    eventsTable: true,
+    booted: false,
+  };
+
+  /* ── 공통 ───────────────────────────────────────────────── */
+  function toast(msg, kind) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (kind ? ' ' + kind : '');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.className = 'toast'; }, 2600);
+  }
+  function currentBatch() {
+    for (var i = 0; i < ARCHIVE.batches.length; i++) if (ARCHIVE.batches[i].id === S.batchId) return ARCHIVE.batches[i];
+    return null;
+  }
+  function currentItem() {
+    var b = currentBatch();
+    if (!b) return null;
+    for (var i = 0; i < (b.items || []).length; i++) if (b.items[i].rank === S.rank) return b.items[i];
+    return null;
+  }
+  function itemsOf(batch) {
+    return (batch.items || []).map(function (it) {
+      return Object.assign({}, it, { __batchId: batch.id });
+    });
+  }
+  function myCopyOf(batchId, rank) {
+    var key = Core.copyKey(batchId, rank);
+    return (Core.holdersOf(S.copies).get(key) || []).filter(function (c) {
+      return c.user_id && S.user && c.user_id === S.user.id;
+    });
+  }
+
+  /* ── 로컬 미리보기 모드 ─────────────────────────────────── */
+  function readLS(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      var v = JSON.parse(raw);
+      return v == null ? fallback : v;
+    } catch (e) { return fallback; }
+  }
+  function writeLS(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 저장 불가(사생활 모드) */ }
+  }
+  function loadDemoUser() {
+    var saved = readLS(LS.user, null);
+    if (saved && saved.id) {
+      for (var i = 0; i < DEMO_USERS.length; i++) if (DEMO_USERS[i].id === saved.id) return DEMO_USERS[i];
+    }
+    return DEMO_USERS[0];
+  }
+  function loadLocalState() {
+    S.copies = readLS(LS.copies, []);
+    if (!Array.isArray(S.copies)) S.copies = [];
+    S.events = Core.mergeEvents(readLS(LS.events, []));
+  }
+  function saveLocalState() {
+    writeLS(LS.copies, S.copies);
+    writeLS(LS.events, S.events);
+  }
+
+  /* ── Supabase ───────────────────────────────────────────── */
+  var sbLibPromise = null;
+  function loadSupabaseLib() {
+    if (window.supabase && window.supabase.createClient) return Promise.resolve(window.supabase);
+    if (sbLibPromise) return sbLibPromise;
+    sbLibPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+      s.async = true;
+      s.onload = function () {
+        if (window.supabase && window.supabase.createClient) resolve(window.supabase);
+        else reject(new Error('supabase-js 로드 후 createClient 가 없습니다'));
+      };
+      s.onerror = function () { reject(new Error('CDN 에서 supabase-js 를 받지 못했습니다(네트워크 차단?)')); };
+      document.head.appendChild(s);
+    });
+    return sbLibPromise;
+  }
+
+  async function initSupabase() {
+    showGate();
+    try {
+      var lib = await loadSupabaseLib();
+      S.sb = lib.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      });
+      var res = await S.sb.auth.getSession();
+      var session = res && res.data ? res.data.session : null;
+      if (session) {
+        setUser(session);
+        await afterLogin();
+      } else {
+        $('loginBtn').disabled = false;
+        $('email').focus();
+      }
+    } catch (err) {
+      showGateError('Supabase 연결 실패: ' + err.message);
+      $('loginBtn').disabled = true;
+    }
+  }
+
+  function setUser(session) {
+    var u = (session && session.user) || {};
+    var meta = u.user_metadata || {};
+    var email = u.email || '';
+    S.user = {
+      id: u.id || '',
+      email: email,
+      name: meta.name || meta.full_name || (email ? email.split('@')[0] : '팀원'),
+    };
+  }
+
+  async function fetchRemote() {
+    var c = await S.sb.from('copies').select('*').order('copied_at', { ascending: true });
+    if (c.error) throw new Error('copies 조회 실패: ' + c.error.message);
+    S.copies = c.data || [];
+    var ev = await S.sb.from('copy_events').select('*').order('copied_at', { ascending: true }).limit(20000);
+    if (ev.error) {
+      S.eventsTable = false;
+      S.events = S.copies.map(function (r) { return Core.eventRow(r, 'copy', r.copied_at); });
+    } else {
+      S.eventsTable = true;
+      S.events = Core.mergeEvents(ev.data || []);
+    }
+  }
+
+  function subscribeRealtime() {
+    if (!S.sb) return;
+    if (S.channel) { try { S.sb.removeChannel(S.channel); } catch (e) {} }
+    S.channel = S.sb
+      .channel('fvc1-copies-live')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'copies' }, function (p) {
+        var row = p.new;
+        if (!row) return;
+        var exists = S.copies.some(function (c) { return c.id === row.id; });
+        if (!exists) S.copies.push(row);
+        renderAll();
+        if (S.statsOpen) renderStats();
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'copies' }, function (p) {
+        var old = p.old || {};
+        S.copies = S.copies.filter(function (c) { return c.id !== old.id; });
+        renderAll();
+        if (S.statsOpen) renderStats();
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'copy_events' }, function (p) {
+        if (!p.new) return;
+        S.events = Core.mergeEvents(S.events, [p.new]);
+        if (S.statsOpen) renderStats();
+      })
+      .subscribe();
+  }
+
+  async function afterLogin() {
+    $('gate').hidden = true;
+    $('app').hidden = false;
+    try {
+      await fetchRemote();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+    subscribeRealtime();
+    renderAll();
+    if (!S.eventsTable) {
+      toast('copy_events 테이블이 없어 통계가 현재 상태 기준입니다 — supabase/schema.sql 을 실행하세요', 'err');
+    }
+  }
+
+  function showGate() {
+    $('gate').hidden = false;
+    $('app').hidden = true;
+  }
+  function showGateError(msg) {
+    $('gateErr').textContent = msg || '';
+    $('loginBtn').disabled = false;
+  }
+
+  async function doLogin(e) {
+    e.preventDefault();
+    if (!S.sb) { showGateError('Supabase 클라이언트를 아직 불러오지 못했습니다. 새로고침해 주세요.'); return; }
+    var email = $('email').value.trim();
+    var pw = $('password').value;
+    if (!email || !pw) return;
+    $('loginBtn').disabled = true;
+    showGateError('');
+    var res = await S.sb.auth.signInWithPassword({ email: email, password: pw });
+    if (res.error) {
+      showGateError(res.error.message === 'Invalid login credentials'
+        ? '이메일 또는 비밀번호가 맞지 않습니다.'
+        : res.error.message);
+      $('loginBtn').disabled = false;
+      return;
+    }
+    $('password').value = '';
+    setUser(res.data.session);
+    await afterLogin();
+  }
+
+  async function doLogout() {
+    if (S.sb) { try { await S.sb.auth.signOut(); } catch (e) {} }
+    S.copies = []; S.events = []; S.user = null;
+    if (S.channel && S.sb) { try { S.sb.removeChannel(S.channel); } catch (e) {} S.channel = null; }
+    closeStats();
+    showGate();
+  }
+
+  /* ── 복사 ───────────────────────────────────────────────── */
+  async function writeClipboard(payload) {
+    try {
+      if (navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/plain': new Blob([payload.text], { type: 'text/plain' }),
+          'text/html': new Blob([payload.html], { type: 'text/html' }),
+        })]);
+        return true;
+      }
+    } catch (e) { /* 아래 폴백 */ }
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = payload.text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function copyCurrent() {
+    var item = currentItem();
+    if (!item) { toast('기사를 먼저 고르세요', 'err'); return; }
+    if (!item.rewritten) { toast('아직 리라이트가 없는 기사입니다', 'err'); return; }
+    var payload = Core.buildCopy(item);
+    var ok = await writeClipboard(payload);
+    if (!ok) { toast('클립보드 복사 실패 — 브라우저 권한을 확인하세요', 'err'); return; }
+    var mine = myCopyOf(S.batchId, item.rank);
+    if (mine.length) {
+      toast('복사됨 (서식 + 평문) · 이미 내가 가져간 글로 표시돼 있습니다', 'ok');
+    } else {
+      var err = await recordCopy(item);
+      toast(err || '복사됨 (서식 + 평문)', err ? 'err' : 'ok');
+    }
+    setStatus('복사됨 (서식 + 평문)', 'ok');
+  }
+
+  async function recordCopy(item) {
+    var iso = new Date().toISOString();
+    var row = Core.copyRow(currentBatch(), item, S.user, iso);
+    if (S.mode === 'local') {
+      var dup = S.copies.filter(function (c) {
+        return c.batch_id === row.batch_id && c.rank === row.rank && c.user_id === row.user_id;
+      });
+      if (!dup.length) S.copies.push(row);
+      S.events = Core.mergeEvents(S.events, [Core.eventRow(row, 'copy', iso)]);
+      saveLocalState();
+      renderAll();
+      return null;
+    }
+    var { id: _tmpId, ...payload } = row; // id 는 DB(gen_random_uuid)가 만든다
+    var ins = await S.sb.from('copies').insert(payload).select();
+    if (ins.error) {
+      var msg = ins.error.message || '';
+      if (!/duplicate|unique/i.test(msg)) return '복사 기록 저장 실패: ' + msg;
+    } else if (ins.data && ins.data[0]) {
+      S.copies.push(ins.data[0]);
+    }
+    var ev = Core.eventRow(row, 'copy', iso);
+    var { id: _evId, ...evPayload } = ev;
+    evPayload.user_id = S.user.id;
+    var evRes = await S.sb.from('copy_events').insert(evPayload);
+    if (evRes.error && !/relation .* does not exist|schema cache/i.test(evRes.error.message || '')) {
+      toast('이력 기록 실패: ' + evRes.error.message, 'err');
+    } else {
+      S.events = Core.mergeEvents(S.events, [ev]);
+    }
+    renderAll();
+    return null;
+  }
+
+  async function cancelCurrent() {
+    var item = currentItem();
+    if (!item) return;
+    var mine = myCopyOf(S.batchId, item.rank);
+    if (!mine.length) { toast('내 복사 기록이 없습니다', 'err'); return; }
+    var iso = new Date().toISOString();
+    if (S.mode === 'local') {
+      S.copies = S.copies.filter(function (c) {
+        return !(c.batch_id === S.batchId && c.rank === item.rank && c.user_id === S.user.id);
+      });
+      S.events = Core.mergeEvents(S.events, [Core.eventRow(mine[0], 'cancel', iso)]);
+      saveLocalState();
+      renderAll();
+      toast('복사 표시를 취소했습니다', 'ok');
+      return;
+    }
+    var del = await S.sb.from('copies').delete()
+      .eq('batch_id', S.batchId).eq('rank', item.rank).eq('user_id', S.user.id);
+    if (del.error) { toast('취소 실패: ' + del.error.message, 'err'); return; }
+    S.copies = S.copies.filter(function (c) {
+      return !(c.batch_id === S.batchId && c.rank === item.rank && c.user_id === S.user.id);
+    });
+    var evRow = Core.eventRow(mine[0], 'cancel', iso);
+    var { id: _ceId, ...cancelPayload } = evRow;
+    cancelPayload.user_id = S.user.id;
+    var evRes = await S.sb.from('copy_events').insert(cancelPayload);
+    if (!evRes.error) S.events = Core.mergeEvents(S.events, [cancelPayload]);
+    renderAll();
+    toast('복사 표시를 취소했습니다', 'ok');
+  }
+
+  async function copyText(text, label) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(label + ' 복사됨', 'ok');
+    } catch (e) {
+      var ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+      toast(label + ' 복사됨', 'ok');
+    }
+  }
+
+  /* ── 렌더 ───────────────────────────────────────────────── */
+  function renderMode() {
+    var el = $('mode');
+    if (S.mode === 'local') {
+      el.textContent = '로컬 미리보기';
+      el.className = 'mode local';
+      el.title = 'Supabase 키가 없어 이 브라우저(localStorage)에만 기록합니다';
+      $('userSel').hidden = false;
+      fillUserSel();
+      $('logoutBtn').hidden = true;
+      $('who').innerHTML = '체험 중 · <b>' + Core.esc(S.user.name) + '</b>';
+    } else {
+      el.textContent = 'Supabase 연결';
+      el.className = 'mode live';
+      el.title = '복사 기록이 팀 전체에 실시간으로 공유됩니다';
+      $('userSel').hidden = true;
+      $('logoutBtn').hidden = false;
+      $('who').innerHTML = '<b>' + Core.esc(S.user ? S.user.name : '') + '</b>';
+    }
+  }
+  function fillUserSel() {
+    var sel = $('userSel');
+    sel.innerHTML = DEMO_USERS.map(function (u) {
+      return '<option value="' + Core.esc(u.id) + '"' + (S.user && u.id === S.user.id ? ' selected' : '') + '>' +
+        Core.esc(u.name) + '</option>';
+    }).join('');
+  }
+
+  function renderBatches() {
+    var el = $('batchList');
+    if (!ARCHIVE.batches.length) {
+      el.innerHTML = '<div class="empty-box" style="padding:18px 12px">배치 없음<br><span style="font-size:11px">node lib/build-site.mjs</span></div>';
+      return;
+    }
+    var holds = Core.holdersOf(S.copies);
+    el.innerHTML = ARCHIVE.batches.map(function (b) {
+      var taken = (b.items || []).filter(function (it) {
+        return holds.has(Core.copyKey(b.id, it.rank));
+      }).length;
+      return '<div class="brow' + (b.id === S.batchId ? ' active' : '') + '" data-batch="' + Core.esc(b.id) + '">' +
+        '<div class="d">' + Core.esc(b.date) + ' <span style="color:var(--muted);font-weight:500">' + Core.esc(b.time) + '</span></div>' +
+        '<div class="m">' +
+          '<span class="badge src">' + Core.esc(b.source === 'naver-news-ranking' ? '네이버 랭킹' : (b.source || '네이버 랭킹')) + '</span>' +
+          '<span class="badge ' + (b.doneCount === b.count ? 'done' : 'wait') + '">완료 ' + b.doneCount + '/' + b.count + '</span>' +
+          (taken ? '<span class="badge taken">복사 ' + taken + '</span>' : '') +
+        '</div></div>';
+    }).join('');
+    Array.prototype.forEach.call(el.querySelectorAll('.brow'), function (row) {
+      row.onclick = function () {
+        var id = row.getAttribute('data-batch');
+        S.batchId = id;
+        var b = currentBatch();
+        S.rank = b && b.items.length ? b.items[0].rank : null;
+        renderAll();
+      };
+    });
+  }
+
+  function renderArticles() {
+    var el = $('articles');
+    var batch = currentBatch();
+    if (!batch) { el.innerHTML = ''; $('doneCount').textContent = ''; $('listSub').textContent = ''; return; }
+
+    var all = itemsOf(batch);
+    var holds = Core.holdersOf(S.copies);
+    var shown = Core.filterArticles(all, holds, S.onlyUncopied);
+    var copiedCount = all.filter(function (it) { return holds.has(Core.copyKey(batch.id, it.rank)); }).length;
+
+    $('doneCount').textContent = '리라이트 ' + batch.doneCount + '/' + batch.count +
+      ' · 복사 ' + copiedCount + '/' + all.filter(function (it) { return it.rewritten; }).length;
+    $('listSub').textContent = S.onlyUncopied
+      ? '리라이트가 있고 아직 아무도 복사하지 않은 ' + shown.length + '건'
+      : '전체 ' + shown.length + '건 · 내가 가져간 글 ' +
+        all.filter(function (it) { return myCopyOf(batch.id, it.rank).length; }).length + '건';
+
+    if (!shown.length) {
+      el.innerHTML = '<div class="empty-box" style="padding:26px 14px">' +
+        (S.onlyUncopied ? '복사 안 한 글이 없습니다 🎉' : '기사가 없습니다') + '</div>';
+      return;
+    }
+
+    el.innerHTML = shown.map(function (it) {
+      var hs = holds.get(Core.copyKey(batch.id, it.rank)) || [];
+      var badges = hs.slice(-2).map(function (c) {
+        var me = S.user && c.user_id === S.user.id;
+        return '<span class="cwho' + (me ? ' me' : '') + '">✔ ' + Core.esc(c.user_name || c.user_email || '팀원') +
+          ' <span class="tm">' + Core.esc(Core.fmtShort(c.copied_at)) + '</span></span>';
+      }).join('');
+      if (hs.length > 2) badges += '<span class="cwho">+' + (hs.length - 2) + '</span>';
+      return '<div class="arow' + (it.rank === S.rank ? ' active' : '') + '" data-rank="' + it.rank + '">' +
+        '<div class="t"><span class="no">' + it.rank + '.</span>' + Core.esc(it.original.title) + '</div>' +
+        '<div class="m">' +
+          (it.press ? '<span class="badge src">' + Core.esc(it.press) + '</span>' : '') +
+          '<span class="badge ' + (it.rewritten ? 'done' : 'wait') + '">' + (it.rewritten ? '리라이트 완료' : '리라이트 대기') + '</span>' +
+          (hs.length ? '' : '<span class="badge">복사 전</span>') +
+        '</div>' +
+        (badges ? '<div class="copied">' + badges + '</div>' : '') +
+        '</div>';
+    }).join('');
+
+    Array.prototype.forEach.call(el.querySelectorAll('.arow'), function (row) {
+      row.onclick = function () {
+        S.rank = Number(row.getAttribute('data-rank'));
+        renderAll();
+      };
+    });
+  }
+
+  function blockHtml(b, i) {
+    if (b.type === 'image') {
+      return '<figure class="img"><img src="' + Core.esc(b.src) + '" alt="" loading="lazy">' +
+        (b.caption ? '<figcaption>' + Core.esc(b.caption) + '</figcaption>' : '') + '</figure>';
+    }
+    return '<p class="block' + (b.added ? ' added' : '') + '"><span class="n">' + i + '</span>' + Core.esc(b.text) + '</p>';
+  }
+
+  function renderDetail() {
+    var el = $('detail');
+    var batch = currentBatch();
+    var item = currentItem();
+    if (!batch) {
+      el.innerHTML = '<div class="empty-box">배치가 없습니다.<br>수집·리라이트를 돌린 뒤 <code>node lib/build-site.mjs</code> 로 사이트 데이터를 만드세요.</div>';
+      return;
+    }
+    if (!item) { el.innerHTML = '<div class="empty-box">왼쪽에서 기사를 고르세요.</div>'; return; }
+
+    var holds = Core.holdersOf(S.copies).get(Core.copyKey(batch.id, item.rank)) || [];
+    var mine = holds.filter(function (c) { return S.user && c.user_id === S.user.id; });
+    var others = holds.filter(function (c) { return !(S.user && c.user_id === S.user.id); });
+    var oT = (item.original.blocks || []).filter(function (b) { return b.type === 'text'; }).length;
+    var rw = item.rewritten;
+    var rT = rw ? (rw.blocks || []).filter(function (b) { return b.type === 'text'; }).length : 0;
+    var hasAdded = !!(rw && (rw.blocks || []).some(function (b) { return b.added; }));
+
+    var html = '';
+    if (holds.length) {
+      html += '<div class="taken-banner' + (mine.length ? '' : ' warn') + '">' +
+        (mine.length ? '✔ 내가 복사해 간 글입니다' : '⚠ 다른 팀원이 이미 복사해 간 글입니다 — 중복으로 쓰지 않도록 확인하세요') +
+        '<span style="color:#4b7d5f">' + Core.esc(holds.map(function (c) { return (c.user_name || '팀원') + ' ' + Core.fmtShort(c.copied_at); }).join(' · ')) + '</span>' +
+        '</div>';
+    }
+
+    html += '<div class="dhead"><div class="dtitle">' +
+      '<h2>' + Core.esc((rw && rw.title) || item.original.title) + '</h2>' +
+      (rw ? '<button class="link" id="copyTitle" title="제목만 복사">⧉</button>' : '') +
+      '</div></div>';
+
+    if (rw && rw.titleAlt && rw.titleAlt.length) {
+      html += '<div class="alts">' + rw.titleAlt.map(function (t, i) {
+        return '<button class="chip alt" data-alt="' + i + '" title="대안 제목 복사">' +
+          '<span>대안 ' + (i + 1) + ' · ' + Core.esc(t) + '</span><span class="ico">⧉</span></button>';
+      }).join('') + '</div>';
+    }
+
+    html += '<div class="toolbar">' +
+      '<button class="primary" id="copyBtn"' + (rw ? '' : ' disabled') + '>📋 본문 복사</button>' +
+      '<button id="payloadBtn">복사 내용 미리보기</button>' +
+      (mine.length ? '<button id="cancelBtn" title="내 복사 표시를 지웁니다(이력은 남습니다)">↩ 내 복사 취소</button>' : '') +
+      '<span class="sep"></span>' +
+      (item.url ? '<a class="dl" href="' + Core.esc(item.url) + '" target="_blank" rel="noreferrer">원문 링크 ↗</a>' : '') +
+      '<span class="status" id="status"></span>' +
+      '</div>';
+
+    html += '<div class="compare">' +
+      '<div class="pane original"><h3>원문 <span>' + oT + '문단</span></h3>' +
+        '<p class="hint"><b>' + Core.esc(batch.date) + ' ' + Core.esc(batch.time) + '</b> 수집 · 순위 ' + item.rank +
+          (item.press ? ' · ' + Core.esc(item.press) + (item.pressRank ? ' ' + item.pressRank + '위' : '') : '') + '</p>' +
+        (item.original.blocks || []).map(blockHtml).join('') +
+      '</div>' +
+      '<div class="pane rewrite"><h3>리라이트 <span>' + (rw ? rT + '문단' : '—') + '</span></h3>' +
+        '<p class="hint">' + (rw
+          ? '문단 ' + oT + ' → ' + rT + (hasAdded ? ' · <b style="color:#2f6fed">파란색 = 추가한 문장</b>' : '') + ' · 인용문·사진 크레딧은 원문 그대로'
+          : '아직 리라이트가 없습니다. 배치를 돌린 뒤 다시 빌드하세요.') + '</p>' +
+        (rw ? (rw.blocks || []).map(blockHtml).join('') : '<p class="empty-box" style="padding:20px 0">rewritten.json 없음</p>') +
+      '</div>' +
+    '</div>' +
+    '<div class="payload" id="payload" hidden><pre id="payloadText"></pre></div>';
+
+    el.innerHTML = html;
+
+    if (rw) {
+      $('copyBtn').onclick = copyCurrent;
+      if ($('copyTitle')) $('copyTitle').onclick = function () { copyText(rw.title, '제목'); };
+      Array.prototype.forEach.call(el.querySelectorAll('[data-alt]'), function (btn) {
+        btn.onclick = function () {
+          var i = Number(btn.getAttribute('data-alt'));
+          copyText(rw.titleAlt[i], '대안 제목 ' + (i + 1));
+        };
+      });
+    }
+    if ($('cancelBtn')) $('cancelBtn').onclick = cancelCurrent;
+    $('payloadBtn').onclick = function () {
+      var box = $('payload');
+      if (!box.hidden) { box.hidden = true; return; }
+      var p = Core.buildCopy(item);
+      $('payloadText').textContent = p.text + '\n──────────\n[HTML]\n' + p.html;
+      box.hidden = false;
+    };
+    $('copyTop').disabled = !rw;
+  }
+
+  function setStatus(msg, kind) {
+    var el = $('status');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function renderAll() {
+    if (!S.user) return;
+    renderMode();
+    renderBatches();
+    renderArticles();
+    renderDetail();
+  }
+
+  /* ── 월별 통계 ──────────────────────────────────────────── */
+  function openStats() {
+    S.statsOpen = true;
+    var months = Core.monthsOf(ARCHIVE.batches, S.events);
+    var thisMonth = Core.monthOf(new Date().toISOString());
+    if (!S.statsMonth || months.indexOf(S.statsMonth) < 0) {
+      // 기본은 이번 달 — 이번 달 자료가 없으면 가장 최근 달로
+      S.statsMonth = months.indexOf(thisMonth) >= 0 ? thisMonth : (months[0] || thisMonth);
+    }
+    var sel = $('statsMonth');
+    sel.innerHTML = (months.length ? months : [S.statsMonth]).map(function (m) {
+      return '<option value="' + m + '"' + (m === S.statsMonth ? ' selected' : '') + '>' + Core.monthLabel(m) + '</option>';
+    }).join('');
+    $('statsModal').hidden = false;
+    renderStats();
+  }
+  function closeStats() {
+    S.statsOpen = false;
+    $('statsModal').hidden = true;
+  }
+
+  function renderStats() {
+    var month = S.statsMonth;
+    var st = Core.aggregateStats({ batches: ARCHIVE.batches, events: S.events, month: month });
+    var t = st.totals;
+    var maxUser = Math.max(1, Math.max.apply(null, st.byUser.map(function (u) { return u.copies; }).concat([1])));
+    var maxDay = Math.max(1, Math.max.apply(null, st.days.map(function (d) { return d.copies; }).concat([1])));
+
+    var html = '';
+
+    html += '<div class="cards">' +
+      '<div class="kpi"><span>복사</span><b>' + t.copies + '</b><i>건</i></div>' +
+      '<div class="kpi"><span>취소</span><b>' + t.cancels + '</b><i>건</i></div>' +
+      '<div class="kpi"><span>순증(복사−취소)</span><b>' + t.net + '</b><i>건</i></div>' +
+      '<div class="kpi"><span>참여 팀원</span><b>' + t.users + '</b><i>명</i></div>' +
+      '<div class="kpi"><span>배치 소화율</span><b>' + Core.pct(t.copiedArticles, t.rewritten) + '</b><i>%</i></div>' +
+      '</div>';
+
+    // 팀원별
+    html += '<div class="panel"><h3>팀원별 복사</h3>';
+    if (!st.byUser.length) {
+      html += '<p class="note">이 달에는 복사 기록이 없습니다.</p>';
+    } else {
+      html += st.byUser.map(function (u) {
+        var w = Math.max(u.copies ? 3 : 0, Math.round((u.copies / maxUser) * 100));
+        return '<div class="bar-row"><span class="lbl" title="' + Core.esc(u.email) + '">' + Core.esc(u.name) + '</span>' +
+          '<div class="track"><i style="width:' + w + '%"></i></div>' +
+          '<span class="val">' + u.copies + '건' + (u.cancels ? ' · 취소 ' + u.cancels : '') + '</span></div>';
+      }).join('');
+      html += '<table class="grid" style="margin-top:10px"><thead><tr><th>팀원</th><th>이메일</th><th class="num">복사</th><th class="num">취소</th><th class="num">순증</th></tr></thead><tbody>' +
+        st.byUser.map(function (u) {
+          return '<tr><td>' + Core.esc(u.name) + '</td><td>' + Core.esc(u.email) + '</td><td class="num">' + u.copies +
+            '</td><td class="num">' + u.cancels + '</td><td class="num">' + (u.copies - u.cancels) + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+    html += '</div>';
+
+    // 일별 추이
+    html += '<div class="panel"><h3>일별 복사 추이</h3><p class="sub">' + Core.monthLabel(month) + ' · 막대 위에 마우스를 올리면 건수가 보입니다</p>';
+    if (!st.days.length) {
+      html += '<p class="note">표시할 날짜가 없습니다.</p>';
+    } else {
+      html += '<div class="chart">' + st.days.map(function (d, i) {
+        var h = d.copies ? Math.max(4, Math.round((d.copies / maxDay) * 100)) : 0;
+        var label = (i % 5 === 0 || i === st.days.length - 1) ? String(Number(d.day.split('-')[2])) : '';
+        return '<div class="col" title="' + Core.esc(d.date) + ' · ' + d.copies + '건' + (d.cancels ? ' (취소 ' + d.cancels + ')' : '') + '">' +
+          '<div class="b' + (d.copies ? ' has' : '') + '" style="height:' + h + '%"></div>' +
+          '<div class="d">' + label + '</div></div>';
+      }).join('') + '</div>';
+      html += '<div style="display:flex;justify-content:space-between;margin-top:6px" class="note"><span>최대 ' + maxDay + '건/일</span><span>합계 ' + t.copies + '건</span></div>';
+    }
+    html += '</div>';
+
+    // 배치별 소화율
+    html += '<div class="panel"><h3>배치별 소화율</h3><p class="sub">리라이트 완료 건수 중 실제로 복사해 간 비율 · 취소된 글은 빠집니다</p>';
+    if (!st.byBatch.length) {
+      html += '<p class="note">이 달의 배치가 없습니다.</p>';
+    } else {
+      html += '<table class="grid"><thead><tr><th>배치</th><th>출처</th><th class="num">리라이트</th><th class="num">복사</th><th style="width:34%">소화율</th></tr></thead><tbody>' +
+        st.byBatch.map(function (b) {
+          return '<tr><td>' + Core.esc(b.date) + ' ' + Core.esc(b.time) + '<div class="note">' + Core.esc(b.id) + '</div></td>' +
+            '<td>' + Core.esc(b.source || '') + '</td>' +
+            '<td class="num">' + b.rewritten + '</td><td class="num">' + b.copied + '</td>' +
+            '<td><div class="rate"><div class="track"><i style="width:' + Math.round(b.rate * 100) + '%"></i></div><span>' + Core.pct(b.copied, b.rewritten) + '%</span></div></td></tr>';
+        }).join('') + '</tbody></table>';
+      html += '<p class="note" style="margin:10px 0 0">전체 ' + t.rewritten + '건 중 ' + t.copiedArticles + '건 복사 · ' + Core.pct(t.copiedArticles, t.rewritten) + '%</p>';
+    }
+    html += '</div>';
+
+    html += '<p class="note">통계는 <b>복사 이력(copy_events)</b> 기준입니다 — 현재 상태만 보면 취소분과 중복분이 사라집니다.' +
+      (S.mode === 'local' ? ' 지금은 로컬 미리보기 모드라 이 브라우저의 기록만 집계합니다.' : '') + '</p>';
+
+    $('statsBody').innerHTML = html;
+  }
+
+  function downloadCsv() {
+    var month = S.statsMonth;
+    var rows = S.events.filter(function (e) { return Core.monthOf(e.copied_at) === month; });
+    rows.sort(function (a, b) { return new Date(a.copied_at) - new Date(b.copied_at); });
+    if (!rows.length) { toast('이 달에는 내려받을 기록이 없습니다', 'err'); return; }
+    var csv = Core.toCsv(rows, Core.CSV_COLUMNS);
+    var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '복사이력_' + month + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast(month + ' 복사 이력 ' + rows.length + '건 CSV 저장', 'ok');
+  }
+
+  /* ── 이벤트 연결 ────────────────────────────────────────── */
+  function bind() {
+    $('loginForm').addEventListener('submit', doLogin);
+    $('logoutBtn').onclick = doLogout;
+    $('statsBtn').onclick = openStats;
+    $('statsClose').onclick = closeStats;
+    $('statsModal').addEventListener('click', function (e) {
+      if (e.target === $('statsModal')) closeStats();
+    });
+    $('statsMonth').onchange = function () {
+      S.statsMonth = $('statsMonth').value;
+      renderStats();
+    };
+    $('csvBtn').onclick = downloadCsv;
+    $('copyTop').onclick = copyCurrent;
+    $('onlyUncopied').onchange = function () {
+      S.onlyUncopied = $('onlyUncopied').checked;
+      renderArticles();
+    };
+    $('userSel').onchange = function () {
+      var id = $('userSel').value;
+      for (var i = 0; i < DEMO_USERS.length; i++) {
+        if (DEMO_USERS[i].id === id) { S.user = DEMO_USERS[i]; break; }
+      }
+      writeLS(LS.user, { id: S.user.id });
+      renderAll();
+      toast('데모 팀원: ' + S.user.name);
+    };
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && S.statsOpen) closeStats();
+    });
+    window.addEventListener('storage', function (e) {
+      if (S.mode !== 'local') return;
+      if (e.key !== LS.copies && e.key !== LS.events) return;
+      loadLocalState();
+      renderAll();
+      if (S.statsOpen) renderStats();
+      toast('다른 탭의 복사 기록이 반영됐습니다');
+    });
+  }
+
+  /* ── 시작 ───────────────────────────────────────────────── */
+  function boot() {
+    if (S.booted) return;
+    S.booted = true;
+    $('gen').textContent = ARCHIVE.generatedAt
+      ? '빌드 ' + ARCHIVE.generatedAt.replace('T', ' ').slice(0, 16)
+      : '데이터 없음';
+    bind();
+
+    if (ARCHIVE.batches.length) {
+      S.batchId = ARCHIVE.batches[0].id;
+      S.rank = ARCHIVE.batches[0].items.length ? ARCHIVE.batches[0].items[0].rank : null;
+    }
+
+    if (S.mode === 'local') {
+      S.user = loadDemoUser();
+      loadLocalState();
+      $('gate').hidden = true;
+      $('app').hidden = false;
+      renderAll();
+      if (!ARCHIVE.batches.length) {
+        toast('site/data.js 가 비어 있습니다 — node lib/build-site.mjs 를 실행하세요', 'err');
+      } else if (!S.events.length) {
+        toast('로컬 미리보기 모드 · 복사 기록은 이 브라우저에만 남습니다');
+      }
+    } else {
+      renderAllEmpty();
+      initSupabase();
+    }
+  }
+
+  function renderAllEmpty() {
+    // 로그인 전에는 아무것도 보이지 않는다(게이트가 화면을 덮는다)
+    $('app').hidden = true;
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+  // 시험·디버그용(읽기 전용)
+  window.__site = {
+    get state() { return S; },
+    renderAll: renderAll,
+    openStats: openStats,
+    closeStats: closeStats,
+    statsHtml: function () { return $('statsBody').innerHTML; },
+  };
+})();
+</script>
+</body>
+</html>

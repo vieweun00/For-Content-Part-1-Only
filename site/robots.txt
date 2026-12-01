@@ -1,0 +1,3 @@
+# 사내 전용 — 검색엔진에 노출하지 않는다. (vercel.json 의 X-Robots-Tag: noindex, nofollow 와 함께)
+User-agent: *
+Disallow: /
