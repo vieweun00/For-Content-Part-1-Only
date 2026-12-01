@@ -5,6 +5,7 @@
 //
 //  · provider 선택: GEMINI_API_KEY 만 있어도 gemini 로 잡힌다 (ANTHROPIC > OPENAI > GEMINI)
 //  · Gemini REST 요청 모양(URL·contents·systemInstruction·generationConfig·안전설정)
+//  · 키는 URL 쿼리(?key=)가 아니라 x-goog-api-key 헤더 — AQ.… 새 인증 키와 AIza… 키 모두
 //  · 응답 파싱(parts 이어붙이기) · 빈 응답/MAX_TOKENS 오류
 //  · 429 재시도(백오프) · 인증 오류(400 API_KEY_INVALID) 재시도 안 함 · 일일 한도 즉시 중단
 //  · 무료 티어 요청 간격(직렬 게이트)
@@ -165,7 +166,9 @@ await test('URL·본문(contents·systemInstruction·generationConfig·안전설
   assert.equal(srv.state.requests.length, 1);
   const req = srv.state.requests[0];
   assert.equal(req.method, 'POST');
-  assert.equal(req.url, '/v1beta/models/gemini-2.5-flash:generateContent?key=test-key');
+  assert.equal(req.url, '/v1beta/models/gemini-2.5-flash:generateContent');
+  assert.equal(req.url.includes('key='), false, 'URL 에 키를 넣지 않는다');
+  assert.equal(req.headers['x-goog-api-key'], 'test-key');
   assert.equal(req.body.contents[0].role, 'user');
   assert.equal(req.body.contents[0].parts[0].text, '기사 원문');
   assert.equal(req.body.systemInstruction.parts[0].text, '규칙');
@@ -180,7 +183,19 @@ await test('--model models/gemini-… 처럼 models/ 접두어가 붙어도 URL 
   srv.state.requests = [];
   srv.state.responder = () => ({ status: 200, body: okText('ok') });
   await callModel(conn({ model: 'models/gemini-2.5-flash' }), { prompt: 'p', minIntervalMs: 0 });
-  assert.equal(srv.state.requests[0].url, '/v1beta/models/gemini-2.5-flash:generateContent?key=test-key');
+  assert.equal(srv.state.requests[0].url, '/v1beta/models/gemini-2.5-flash:generateContent');
+});
+
+await test('AI Studio 의 새 인증 키(AQ.…)도 x-goog-api-key 헤더로 그대로 전달된다', async () => {
+  srv.state.requests = [];
+  srv.state.responder = () => ({ status: 200, body: okText('ok') });
+  // 실제 키 모양(AQ. + 임의 문자열)만 흉내 낸 가짜 값 — 비밀키 스캐너가 진짜 키로 보지 않게 짧게 둔다.
+  const aqKey = 'AQ.test-placeholder-key';
+  await callModel(conn({ apiKey: aqKey }), { prompt: 'p', minIntervalMs: 0 });
+  const req = srv.state.requests[0];
+  assert.equal(req.headers['x-goog-api-key'], aqKey);
+  assert.equal(req.url, '/v1beta/models/gemini-2.5-flash:generateContent');
+  assert.equal(req.headers.authorization, undefined, 'Authorization 헤더는 쓰지 않는다');
 });
 
 await test('2.5-flash 가 아닌 모델에는 thinkingConfig 를 보내지 않는다', async () => {
