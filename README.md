@@ -25,6 +25,7 @@ node auto-cycle.mjs --publish        # 6단계: 수집→리라이트→검증�
 node test/selftest.mjs               # 2·3단계 회귀 시험 20개 (네트워크·API 키 없이)
 node test/site-four.test.mjs         # 4단계 사이트 시험 29개 (복사·필터·통계·로컬 동기화·스키마)
 node test/cycle-five-six.test.mjs    # 5·6단계 시험 15개 (헤더·배포·락·스톨·파이프라인)
+node test/gemini.test.mjs            # Gemini(무료 키) 지원 시험 19개 (선택·재시도·한도·간격·.env)
 ```
 
 ## 2단계 — 배치 자동화
@@ -79,7 +80,7 @@ node test/cycle-five-six.test.mjs    # 5·6단계 시험 15개 (헤더·배포·
 | `--force` | 완료된 랭크도 다시 |
 | `--dry-run` | 계획만 출력 |
 | `--mock` | API 없이 가짜 결과 (청크·병합·이어쓰기 점검) |
-| `--provider/--model` | `anthropic`/`openai`, 모델명 (기본 `claude-opus-5`, `REWRITE_MODEL`로 덮어쓰기) |
+| `--provider/--model` | `anthropic`/`openai`/`gemini`, 모델명 (기본 `claude-opus-5`, Gemini는 `gemini-2.5-flash`, `REWRITE_MODEL`·`GEMINI_MODEL`로 덮어쓰기) |
 
 동작
 
@@ -92,10 +93,27 @@ node test/cycle-five-six.test.mjs    # 5·6단계 시험 15개 (헤더·배포·
 
 AI 호출
 
-- `ANTHROPIC_API_KEY` 또는 `OPENAI_API_KEY`로 실제 API를 부른다. 키가 없으면 안내와 함께 **종료 코드 2**로 끝난다.
+- `ANTHROPIC_API_KEY` · `OPENAI_API_KEY` · `GEMINI_API_KEY` 중 하나로 실제 API를 부른다. 키가 없으면 안내와 함께 **종료 코드 2**로 끝난다.
+- 여러 키가 있으면 우선순위는 `ANTHROPIC → OPENAI → GEMINI`. Gemini를 쓰려면 `--provider gemini`(또는 Gemini 키만 둔다).
+- Gemini는 Node 내장 `fetch`로 REST API(`models/<모델>:generateContent`)를 직접 부른다. 추가 설치 없음.
+- **무료 티어 배려**: 요청 시작 간격을 `GEMINI_MIN_INTERVAL_MS`(기본 6500ms, 2.5-flash 분당 10회 기준)로 벌리고 동시에 1건만 보낸다. `429`·`5xx`는 지수 백오프(+지터, 서버가 준 `Retry-After`/`retryDelay` 우선)로 다시 시도한다. 유료 키면 `GEMINI_MIN_INTERVAL_MS=0`.
+- **일일 한도**(429 `…PerDay`)는 기다려도 오늘 안 풀리므로 재시도 없이 멈추고 **종료 코드 4** — 이미 끝난 청크는 남아 다음 실행이 이어서 간다.
+- 2.5-flash는 사고(thinking)를 꺼서(`thinkingBudget: 0`) 출력 토큰을 본문에 쓴다. 다른 모델에는 이 설정을 보내지 않는다.
+- 인증 오류(401/403, Gemini의 `API_KEY_INVALID`)는 재시도 없이 즉시 중단(종료 코드 3).
 - 프롬프트에는 `rewrite/RULES.md` **전문**과 함께 "끝내기 전에 `node lib/rewrite-quality.mjs --file … --raw …`로 자기 점검하고 불합격 랭크를 고쳐라"는 지시가 들어간다. 게이트도 파이프라인에서 한 번 더 돌리고, 불합격이면 `--repair` 횟수만큼 사유를 붙여 재작성시킨다.
-- 과부하(429/500/502/503/504/529)는 지수 백오프로 재시도, 인증 오류(401/403)는 재시도 없이 즉시 중단(종료 코드 3).
 - ⚠ `--mock` 결과는 원문을 그대로 쓰므로 **유사도 게이트에서 당연히 불합격**한다. 파이프라인 시험은 `--mock --no-quality`로 한다.
+
+### API 키 설정 — 환경변수 또는 `.env`
+
+`lib/rewrite-batch.mjs`와 `auto-cycle.mjs`는 저장소 루트의 `.env`를 자동으로 읽는다(이미 설정된 환경변수가 우선). `.env`는 `.gitignore`에 있어 커밋되지 않는다.
+
+```bash
+# .env — 무료 Gemini 키 하나면 된다
+GEMINI_API_KEY=AIza...
+# REWRITE_MODEL=gemini-2.5-flash   # 모델 바꾸기
+# GEMINI_MIN_INTERVAL_MS=6500      # 유료 키면 0
+# ANTHROPIC_API_KEY=sk-ant-...     # 다른 provider도 같은 파일에
+```
 
 ## 3단계 — 품질 게이트 (`lib/rewrite-quality.mjs`)
 
@@ -246,6 +264,7 @@ collect.mjs  →  lib/rewrite-batch.mjs  →  lib/rewrite-quality.mjs --prune  �
 - 수집 신규 0건이면 거기서 끝난다(빈 배치를 만들지 않는다). 종료 코드 0.
 - `--retry-failed`: 게이트 불합격이 있으면 `rewrite-batch` 를 한 번 더 돌려 빠진 랭크를 채우고 다시 점검한다.
 - `--mock`: API 없이 리라이트를 가짜로 돌린다. 이때 게이트는 **점검만** 하고(전부 불합격으로 나오는 게 정상) 배포를 막지 않는다.
+- **AI 키 사전 점검**: 리라이트 직전에 키/모델을 확정한다. `GEMINI_API_KEY`만 있어도 `gemini/gemini-2.5-flash`로 잡혀 그대로 실행되고, 키가 없으면 수집·리라이트를 낭비하지 않고 안내와 함께 **종료 코드 2**로 끝난다. `--dry-run`은 `AI: gemini/gemini-2.5-flash`처럼 먼저 보여 준다.
 
 | 옵션 | 기본 | 뜻 |
 |---|---|---|
@@ -263,7 +282,8 @@ collect.mjs  →  lib/rewrite-batch.mjs  →  lib/rewrite-quality.mjs --prune  �
 | `--force` | 꺼짐 | 살아 있는 내 락도 정리(중복 실행 위험) |
 | `--dry-run` · `--json` · `--quiet` · `--no-notify` | | 계획만 / 결과 JSON / 조용히 / 알림 끄기 |
 
-종료 코드: `0` 성공(또는 새 기사 0건) · `1` 파이프라인·배포 실패 · `2` 사용법 · `3` 인증 만료 · `4` 이미 실행 중 · `5` 무진행·시간 초과.
+종료 코드: `0` 성공(또는 새 기사 0건) · `1` 파이프라인·배포 실패 · `2` 사용법·AI 키 없음 · `3` 인증 만료 · `4` 이미 실행 중 · `5` 무진행·시간 초과.
+(리라이트가 Gemini **일일 한도**로 멈추면 이력 `status: "quota-exceeded"`, 알림과 함께 종료 코드 1 — 다음 날 이어서 실행된다.)
 
 ### 단일 실행 락 — `data/.auto-cycle.lock`
 
@@ -296,7 +316,7 @@ collect.mjs  →  lib/rewrite-batch.mjs  →  lib/rewrite-quality.mjs --prune  �
  "counts":{"raw":30,"rewritten":30},"publishUrl":"https://….vercel.app","errors":[]}
 ```
 
-`status`: `ok` · `no-new` · `stalled` · `failed` · `auth-error` · `publish-failed`.
+`status`: `ok` · `no-new` · `stalled` · `failed` · `auth-error` · `quota-exceeded` · `publish-failed`.
 
 ### 스케줄러 등록 (하루 2회 · 평일 08:00·14:00)
 

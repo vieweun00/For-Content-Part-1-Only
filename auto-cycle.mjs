@@ -19,6 +19,11 @@
 //   0 성공(또는 새 기사 0건) · 1 파이프라인/배포 실패 · 2 사용법 오류
 //   3 인증 만료(키 갱신 필요) · 4 이미 실행 중(락) · 5 무진행/시간 초과로 중단
 //
+// AI 키
+//   ANTHROPIC_API_KEY · OPENAI_API_KEY · GEMINI_API_KEY 중 하나면 된다(저장소 루트 .env 도 읽는다).
+//   Gemini 무료 티어는 분당 요청 수가 낮아 lib/ai-client.mjs 가 요청 간격을 벌려 보낸다.
+//   키가 없으면 수집 전이 아니라 리라이트 직전에 안내하고 끝낸다(새 기사 0건이면 키 없이도 0).
+//
 // 테스트용 훅(운영에서는 쓰지 않는다)
 //   --test-hold-lock <초>     락만 잡고 대기(락 충돌 시험)
 //   --test-hang-rewrite <초>  리라이트 대신 아무것도 쓰지 않는 프로세스를 띄운다(무진행 감지 시험)
@@ -30,6 +35,8 @@ import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { buildSite } from './lib/build-site.mjs';
 import { notify } from './lib/notify.mjs';
+import { resolveProvider } from './lib/ai-client.mjs';
+import { loadEnvFile } from './lib/env.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const ROOT = path.dirname(SCRIPT);
@@ -477,6 +484,7 @@ async function stageRewrite({ dir, opt, log }) {
 
   if (res.aborted) return { status: res.aborted, res };
   if (res.code === 3) return { status: 'auth-error', res };
+  if (res.code === 4) return { status: 'quota-exceeded', res };
   if (res.code === null || res.code > 1) return { status: 'failed', error: `rewrite-batch 종료 코드 ${res.code ?? res.error}`, res };
   const { counts } = await batchCounts(dir);
   return {
@@ -511,7 +519,7 @@ async function stageQuality({ dir, opt, log }) {
   if (opt.retryFailed && !opt.mock && !opt.skipRewrite && (first.summary?.fail ?? 0) > 0) {
     log(`  불합격 ${first.summary.fail}건 → 재작성 1회 후 다시 점검합니다 (--retry-failed)`);
     const again = await stageRewrite({ dir, opt, log });
-    if (again.status === 'auth-error' || again.status === 'failed') return { ...again, detail: { ...(again.detail ?? {}), retried: true } };
+    if (again.status === 'auth-error' || again.status === 'quota-exceeded' || again.status === 'failed') return { ...again, detail: { ...(again.detail ?? {}), retried: true } };
     retried = true;
     first = await runOnce('rewrite-quality --batch (재점검)');
   }
@@ -574,13 +582,15 @@ async function appendHistory(dataDir, line) {
 
 // ── 본체 ───────────────────────────────────────────────────────────────
 async function main() {
+  loadEnvFile(process.env.ENV_FILE ?? path.join(ROOT, '.env'));
   const opt = parseArgs(process.argv.slice(2));
   if (opt.help) {
     console.log(`사용: node auto-cycle.mjs [옵션]
   --publish            빌드 후 Vercel 배포까지 (publish.mjs)
   --mock               API 없이 파이프라인 점검 (리라이트는 가짜, 품질 게이트는 점검만)
   --images             원문 사진 블록 보존
-  --model NAME         리라이트 모델 (기본 claude-opus-5)
+  --provider NAME      리라이트 provider — anthropic · openai · gemini (기본: 설정된 키 순서)
+  --model NAME         리라이트 모델 (기본 claude-opus-5 · Gemini 는 gemini-2.5-flash)
   --limit N            수집 건수 (기본 30)
   --retry-failed       품질 불합격이 있으면 재작성 1회 더
   --no-prune           게이트 불합격을 지우지 않고 보고만
@@ -650,6 +660,15 @@ async function main() {
     log(
       `  감시: 무진행 ${opt.staleMinutes}분 · 첫 산출 ${opt.firstOutputMinutes}분 · 상한 ${opt.maxMinutes}분 · 확인 주기 ${opt.pollSeconds}초`,
     );
+    if (opt.mock) log('  AI: --mock (API 를 부르지 않음)');
+    else {
+      const ai = resolveProvider({ provider: opt.provider, model: opt.model });
+      log(
+        ai.ok
+          ? `  AI: ${ai.provider}/${ai.model} (${ai.provider === 'gemini' ? '무료 티어 간격 조정' : '키 확인됨'})`
+          : '  AI: 키 없음 — 이대로 실행하면 리라이트 직전에 멈춥니다 (GEMINI_API_KEY 등 또는 .env)',
+      );
+    }
     log('  실행하지 않았습니다 (--dry-run).');
     if (opt.json) console.log(JSON.stringify({ status: 'dry-run', mode: run.mode, data: rel(dataDir), site: rel(siteDir) }));
     return 0;
@@ -716,6 +735,21 @@ async function main() {
     run.batch = `${path.basename(path.dirname(dir))}_${path.basename(dir)}`;
     await updateLock(lockFile, 'rewrite', { batch: run.batch });
 
+    // 2) 리라이트 준비 — 시작 전에 키/모델을 확정한다.
+    //    GEMINI_API_KEY 만 있어도 여기서 gemini 로 잡히고 그대로 자식에 넘긴다.
+    if (!opt.mock && !opt.skipRewrite && opt.testHangRewrite == null) {
+      const ai = resolveProvider({ provider: opt.provider, model: opt.model });
+      if (!ai.ok) {
+        console.error(`\n${ai.message}`);
+        await finish('failed', { errors: ['AI API 키 없음'] });
+        failNotify('자동 사이클 실패', 'AI API 키가 없습니다 — ANTHROPIC_API_KEY · OPENAI_API_KEY · GEMINI_API_KEY 또는 .env 를 확인하세요.');
+        return 2;
+      }
+      log(`  AI: ${ai.provider}/${ai.model}`);
+      opt.provider = ai.provider;
+      opt.model = ai.model;
+    }
+
     // 2) 리라이트
     if (!opt.skipRewrite) {
       const started = Date.now();
@@ -730,6 +764,12 @@ async function main() {
         await finish('auth-error', { errors: ['rewrite-batch 종료 코드 3 (인증)'] });
         failNotify('자동 사이클 중단 — 인증 만료', 'AI API 키를 갱신한 뒤 다시 실행하세요. (data/.auth-expired)');
         return 3;
+      }
+      if (rw.status === 'quota-exceeded') {
+        console.error('\n일일 요청 한도 소진 — 내일 다시 실행하거나 유료 키를 쓰세요. (이미 끝난 청크는 이어집니다)');
+        await finish('quota-exceeded', { errors: ['rewrite-batch 종료 코드 4 (일일 한도)'] });
+        failNotify('자동 사이클 중단 — 일일 한도', 'AI 일일 요청 한도를 다 썼습니다. 내일 다시 실행하거나 유료 키를 쓰세요.');
+        return 1;
       }
       if (rw.status === 'stalled' || rw.status === 'first-output' || rw.status === 'timeout') {
         const why = rw.status === 'stalled' ? '무진행' : rw.status === 'first-output' ? '첫 산출 없음' : '전체 시간 초과';
@@ -762,6 +802,11 @@ async function main() {
       await finish('auth-error', { errors: ['재작성(재점검) 중 인증 오류'] });
       failNotify('자동 사이클 중단 — 인증 만료', 'AI API 키를 갱신한 뒤 다시 실행하세요.');
       return 3;
+    }
+    if (q.status === 'quota-exceeded') {
+      await finish('quota-exceeded', { errors: ['재작성(재점검) 중 일일 한도 소진'] });
+      failNotify('자동 사이클 중단 — 일일 한도', 'AI 일일 요청 한도를 다 썼습니다. 내일 다시 실행하거나 유료 키를 쓰세요.');
+      return 1;
     }
     if (q.status === 'stalled' || q.status === 'first-output' || q.status === 'timeout') {
       await finish('stalled', { errors: [`${q.status} — 재작성 재시도 중 중단`], reason: q.status });
