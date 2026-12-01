@@ -111,9 +111,11 @@ export async function checkVercelConfig(siteDir) {
 export function resolveVercel(opt = {}) {
   if (opt.vercel) return { cmd: opt.vercel, baseArgs: [], source: 'option' };
   if (process.env.VERCEL_BIN) return { cmd: process.env.VERCEL_BIN, baseArgs: [], source: 'env' };
-  const probe = spawnSync(process.platform === 'win32' ? 'vercel.cmd' : 'vercel', ['--version'], {
+  const isWin = process.platform === 'win32';
+  const probe = spawnSync(isWin ? 'vercel.cmd' : 'vercel', ['--version'], {
     encoding: 'utf8',
     timeout: 20_000,
+    ...(isWin ? { shell: true } : {}), // .cmd 는 셸 없이 spawn 하면 EINVAL (Node 20.12+)
   });
   if (!probe.error && probe.status === 0) {
     return { cmd: process.platform === 'win32' ? 'vercel.cmd' : 'vercel', baseArgs: [], source: 'vercel' };
@@ -217,6 +219,7 @@ async function main() {
     encoding: 'utf8',
     timeout: 10 * 60_000,
     env: { ...process.env, VERCEL_TELEMETRY_DISABLED: '1' },
+    ...(process.platform === 'win32' ? { shell: true } : {}), // vercel.cmd·npx.cmd 는 셸이 필요하다
   });
   const stdout = res.stdout ?? '';
   const stderr = res.stderr ?? '';
@@ -250,7 +253,7 @@ async function main() {
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   main()
     .then((code) => process.exit(code))
     .catch((err) => {
